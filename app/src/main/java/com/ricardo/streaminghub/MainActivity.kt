@@ -1,5 +1,6 @@
 package com.ricardo.streaminghub
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -322,8 +323,15 @@ class MainActivity : Activity() {
         navigationRail?.let { rail ->
             val params = rail.layoutParams as? LinearLayout.LayoutParams
             if (params != null) {
-                params.width = dp(if (expanded) 212 else 72)
-                rail.layoutParams = params
+                val targetWidth = dp(if (expanded) 212 else 72)
+                ValueAnimator.ofInt(params.width, targetWidth).apply {
+                    duration = 190
+                    addUpdateListener { animation ->
+                        params.width = animation.animatedValue as Int
+                        rail.layoutParams = params
+                    }
+                    start()
+                }
             }
         }
     }
