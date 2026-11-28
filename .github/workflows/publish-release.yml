@@ -1,9 +1,11 @@
 name: Publicar atualização do Streaming Hub TV
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/premium-tv-foundation
+      - feature/apple-tv-experience-v1.4
     tags:
       - "v*"
 
@@ -78,6 +80,16 @@ jobs:
 
       - name: Gerar checksum SHA-256
         run: sha256sum app/build/outputs/apk/release/app-release.apk > app/build/outputs/apk/release/app-release.apk.sha256
+
+      - name: Disponibilizar APK assinado para testes
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Streaming-Hub-TV-1.4-assinado
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
+          if-no-files-found: error
 
       - name: Publicar APK e checksum
         if: startsWith(github.ref, 'refs/tags/')
