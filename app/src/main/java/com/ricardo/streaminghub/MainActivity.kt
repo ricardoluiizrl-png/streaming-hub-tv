@@ -27,9 +27,9 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
-    private val bg = Color.rgb(7, 5, 12)
-    private val panel = Color.rgb(27, 21, 36)
-    private val purple = Color.rgb(190, 105, 255)
+    private var bg = Color.rgb(7, 5, 12)
+    private var panel = Color.rgb(27, 21, 36)
+    private var purple = Color.rgb(190, 105, 255)
     private val white = Color.WHITE
     private val workers = Executors.newFixedThreadPool(3)
     private val imageCache = object : android.util.LruCache<String, Bitmap>(16 * 1024 * 1024) {
@@ -78,6 +78,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val selectedTheme = HubPersonalization.loadTheme(this)
+        bg = selectedTheme.background
+        panel = selectedTheme.surface
+        purple = selectedTheme.accent
         window.statusBarColor = bg
         window.navigationBarColor = bg
         favoriteItems.addAll(getSharedPreferences("streaming_hub", MODE_PRIVATE).getStringSet("favorites", emptySet())!!.mapNotNull { raw ->
@@ -177,7 +181,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         topBar.addView(label("STREAMING HUB", 21, white, true), LinearLayout.LayoutParams(0, dp(48), 1f))
-        listOf("♥", "⌕", "⚙", "↻").forEachIndexed { index, symbol ->
+        listOf("♥", "♟", "⚙", "↻").forEachIndexed { index, symbol ->
             topBar.addView(label(symbol, 20, white, true).apply {
                 gravity = Gravity.CENTER
                 background = rounded(panel, 40)
@@ -185,7 +189,7 @@ class MainActivity : Activity() {
                 isClickable = true
                 contentDescription = when (index) {
                     0 -> "Minha lista"
-                    1 -> "Buscar"
+                    1 -> "Meu perfil"
                     2 -> "Configurações"
                     else -> "Verificar atualizações"
                 }
@@ -195,7 +199,7 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     when (index) {
                         0 -> showFavorites()
-                        1 -> showSearch()
+                        1 -> showProfileSettings()
                         2 -> showSettings()
                         3 -> checkForUpdate(true)
                     }
@@ -522,6 +526,8 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("streaming_hub", MODE_PRIVATE)
         val introEnabled = prefs.getBoolean("show_intro", true)
         val options = arrayOf(
+            "Meu perfil e gêneros favoritos",
+            "Aparência e temas",
             "Tela de abertura: ${if (introEnabled) "ativada" else "desativada"}",
             "Verificar atualizações",
             "Gerenciar Minha Lista",
@@ -529,34 +535,89 @@ class MainActivity : Activity() {
         )
         AlertDialog.Builder(this)
             .setTitle("Configurações")
-            .setItems(options) { dialog, which ->
+            .setItems(options) { _, which ->
                 when (which) {
-                    0 -> {
+                    0 -> showProfileSettings()
+                    1 -> showThemeSettings()
+                    2 -> {
                         val next = !prefs.getBoolean("show_intro", true)
                         prefs.edit().putBoolean("show_intro", next).apply()
                         Toast.makeText(this, "Tela de abertura ${if (next) "ativada" else "desativada"}.", Toast.LENGTH_SHORT).show()
                     }
-                    1 -> checkForUpdate(true)
-                    2 -> {
-                        AlertDialog.Builder(this)
-                            .setTitle("Minha Lista")
-                            .setMessage("Deseja apagar todos os títulos salvos? Esta ação não pode ser desfeita.")
-                            .setPositiveButton("Apagar") { _, _ ->
-                                favoriteItems.clear()
-                                favoriteKeys.clear()
-                                prefs.edit().remove("favorites").apply()
-                                if (showingFavorites) showFavorites()
-                                Toast.makeText(this, "Minha Lista foi limpa.", Toast.LENGTH_SHORT).show()
-                            }
-                            .setNegativeButton("Cancelar", null)
-                            .show()
-                    }
-                    3 -> AlertDialog.Builder(this)
+                    3 -> checkForUpdate(true)
+                    4 -> AlertDialog.Builder(this)
+                        .setTitle("Minha Lista")
+                        .setMessage("Deseja apagar todos os títulos salvos? Esta ação não pode ser desfeita.")
+                        .setPositiveButton("Apagar") { _, _ ->
+                            favoriteItems.clear()
+                            favoriteKeys.clear()
+                            prefs.edit().remove("favorites").apply()
+                            if (showingFavorites) showFavorites()
+                            Toast.makeText(this, "Minha Lista foi limpa.", Toast.LENGTH_SHORT).show()
+                        }
+                        .setNegativeButton("Cancelar", null)
+                        .show()
+                    5 -> AlertDialog.Builder(this)
                         .setTitle("Streaming Hub TV")
-                        .setMessage("Versão 1.4\nCentral de entretenimento para Android TV. Catálogo TMDB, aplicativos instalados e navegação otimizada para controle remoto.")
+                        .setMessage("Versão 1.4\nCentral de entretenimento para Android TV. Catálogo TMDB, aplicativos instalados, perfis e temas personalizáveis.")
                         .setPositiveButton("OK", null)
                         .show()
                 }
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    private fun showProfileSettings() {
+        val profile = HubPersonalization.loadProfile(this)
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val name = EditText(this).apply {
+            hint = "Como devemos chamar você?"
+            setText(profile.displayName)
+            setSingleLine(true)
+        }
+        form.addView(name, LinearLayout.LayoutParams(-1, dp(52)))
+        form.addView(label("SEUS GÊNEROS FAVORITOS", 12, Color.LTGRAY, true).apply {
+            setPadding(0, dp(14), 0, dp(6))
+        })
+        val checks = mutableMapOf<String, CheckBox>()
+        HubPersonalization.genres.forEach { genre ->
+            val check = CheckBox(this).apply {
+                text = genre
+                setTextColor(white)
+                isChecked = profile.favoriteGenres.contains(genre)
+            }
+            checks[genre] = check
+            form.addView(check)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Meu perfil")
+            .setView(ScrollView(this).apply { addView(form) })
+            .setPositiveButton("Salvar") { _, _ ->
+                HubPersonalization.saveProfile(this, HubProfile(
+                    displayName = name.text.toString(),
+                    favoriteGenres = checks.filterValues { it.isChecked }.keys
+                ))
+                Toast.makeText(this, "Perfil salvo!", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun showThemeSettings() {
+        val selected = HubPersonalization.loadTheme(this)
+        val names = HubPersonalization.themes.map { theme ->
+            if (theme.id == selected.id) "✓  ${theme.label}" else theme.label
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Escolha seu tema")
+            .setItems(names) { _, which ->
+                HubPersonalization.saveTheme(this, HubPersonalization.themes[which].id)
+                Toast.makeText(this, "Tema aplicado.", Toast.LENGTH_SHORT).show()
+                recreate()
             }
             .setNegativeButton("Fechar", null)
             .show()
