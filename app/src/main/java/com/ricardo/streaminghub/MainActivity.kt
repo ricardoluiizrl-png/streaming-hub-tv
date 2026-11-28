@@ -47,6 +47,11 @@ class MainActivity : Activity() {
     private val favoriteKeys = mutableSetOf<String>()
     private val favoriteItems = mutableListOf<Media>()
     private var showingFavorites = false
+    private var navigationExpanded = false
+    private var navigationRail: LinearLayout? = null
+    private val navigationLabels = mutableListOf<Pair<TextView, Pair<String, String>>>()
+    private lateinit var homeScroll: ScrollView
+    private lateinit var appSectionAnchor: View
 
     private data class Media(
         val id: Int,
@@ -95,23 +100,50 @@ class MainActivity : Activity() {
 
         val rail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            setPadding(dp(7), dp(18), dp(7), dp(12))
+            gravity = Gravity.TOP
+            setPadding(dp(8), dp(18), dp(8), dp(12))
             setBackgroundColor(Color.rgb(9, 6, 15))
         }
-        rail.addView(label("N", 24, purple, true).apply {
+        navigationRail = rail
+        navigationLabels.clear()
+
+        val railHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        railHeader.addView(label("N", 23, purple, true).apply {
             gravity = Gravity.CENTER
             background = rounded(Color.rgb(38, 19, 54), 40)
-        }, LinearLayout.LayoutParams(dp(50), dp(50)).apply { bottomMargin = dp(24) })
+        }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        railHeader.addView(label("☰", 22, white, true).apply {
+            gravity = Gravity.CENTER
+            isFocusable = true
+            isClickable = true
+            contentDescription = "Expandir ou recolher navegação"
+            setOnClickListener { setNavigationExpanded(!navigationExpanded) }
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        rail.addView(railHeader, LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(20) })
 
-        val navItems = listOf("⌂" to "Início", "▤" to "Filmes", "▣" to "Séries", "▷" to "Em alta", "◎" to "Aplicativos", "▣" to "Minha lista", "⌕" to "Buscar")
+        val navItems = listOf(
+            "⌂" to "Início",
+            "▤" to "Filmes",
+            "▣" to "Séries",
+            "▷" to "Em alta",
+            "◎" to "Aplicativos",
+            "▣" to "Minha lista",
+            "⌕" to "Buscar",
+            "⚙" to "Configurações"
+        )
         navItems.forEachIndexed { index, item ->
-            val nav = label(item.first, 24, Color.LTGRAY, true).apply {
+            val nav = label(item.first, 23, Color.LTGRAY, true).apply {
                 gravity = Gravity.CENTER
                 isFocusable = true
+                isClickable = true
+                contentDescription = item.second
                 setOnFocusChangeListener { view, focused ->
                     view.background = rounded(if (focused) Color.rgb(58, 31, 78) else Color.TRANSPARENT, 14)
                     (view as TextView).setTextColor(if (focused) white else Color.LTGRAY)
+                    if (focused && !navigationExpanded) setNavigationExpanded(true)
                 }
                 setOnClickListener {
                     when (index) {
@@ -119,16 +151,18 @@ class MainActivity : Activity() {
                         1 -> loadCatalog("movie/popular", "FILMES POPULARES")
                         2 -> loadCatalog("tv/popular", "SÉRIES POPULARES")
                         3 -> loadCatalog("trending/all/week", "EM ALTA AGORA")
-                        4 -> Toast.makeText(this@MainActivity, "Desça até Seus aplicativos", Toast.LENGTH_SHORT).show()
+                        4 -> homeScroll.post { homeScroll.smoothScrollTo(0, appSectionAnchor.top) }
                         5 -> showFavorites()
                         6 -> showSearch()
+                        7 -> showSettings()
                     }
                 }
             }
-            rail.addView(nav, LinearLayout.LayoutParams(dp(54), dp(54)).apply { bottomMargin = dp(7) })
+            navigationLabels.add(nav to item)
+            rail.addView(nav, LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(6) })
         }
 
-        val scroll = ScrollView(this).apply {
+        homeScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
             descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
@@ -143,13 +177,29 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         topBar.addView(label("STREAMING HUB", 21, white, true), LinearLayout.LayoutParams(0, dp(48), 1f))
-        listOf("♥", "♟", "⚙", "●").forEachIndexed { index, symbol ->
+        listOf("♥", "⌕", "⚙", "↻").forEachIndexed { index, symbol ->
             topBar.addView(label(symbol, 20, white, true).apply {
                 gravity = Gravity.CENTER
                 background = rounded(panel, 40)
                 isFocusable = true
                 isClickable = true
-                setOnClickListener { if (index == 2) checkForUpdate(true) }
+                contentDescription = when (index) {
+                    0 -> "Minha lista"
+                    1 -> "Buscar"
+                    2 -> "Configurações"
+                    else -> "Verificar atualizações"
+                }
+                setOnFocusChangeListener { view, focused ->
+                    view.background = rounded(if (focused) Color.rgb(58, 31, 78) else panel, 40)
+                }
+                setOnClickListener {
+                    when (index) {
+                        0 -> showFavorites()
+                        1 -> showSearch()
+                        2 -> showSettings()
+                        3 -> checkForUpdate(true)
+                    }
+                }
             }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(9) })
         }
         pageContent.addView(topBar)
@@ -191,7 +241,7 @@ class MainActivity : Activity() {
             bottomMargin = dp(8)
         })
 
-        addSection("SEUS APLICATIVOS", "Acesse seus serviços favoritos")
+        appSectionAnchor = addSection("SEUS APLICATIVOS", "Acesse seus serviços favoritos")
         val appRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         services.forEach { appRow.addView(serviceCard(it)) }
         pageContent.addView(HorizontalScrollView(this).apply {
@@ -237,16 +287,16 @@ class MainActivity : Activity() {
             setPadding(0, dp(24), 0, dp(8))
         })
 
-        scroll.addView(pageContent)
+        homeScroll.addView(pageContent)
         contentRoot.addView(rail, LinearLayout.LayoutParams(dp(72), -1))
-        contentRoot.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
+        contentRoot.addView(homeScroll, LinearLayout.LayoutParams(0, -1, 1f))
         val root = FrameLayout(this)
         root.addView(contentRoot, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         showIntro(root)
     }
 
-    private fun addSection(title: String, subtitle: String) {
+    private fun addSection(title: String, subtitle: String): LinearLayout {
         val heading = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(21), 0, dp(10))
@@ -254,6 +304,24 @@ class MainActivity : Activity() {
         heading.addView(label(title, 19, white, true))
         heading.addView(label(subtitle, 12, Color.LTGRAY, false))
         pageContent.addView(heading)
+        return heading
+    }
+
+    private fun setNavigationExpanded(expanded: Boolean) {
+        navigationExpanded = expanded
+        navigationLabels.forEach { (view, item) ->
+            view.text = if (expanded) "${item.first}   ${item.second}" else item.first
+            view.textSize = if (expanded) 15f else 23f
+            view.gravity = if (expanded) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
+            view.setPadding(if (expanded) dp(16) else 0, 0, dp(4), 0)
+        }
+        navigationRail?.let { rail ->
+            val params = rail.layoutParams as? LinearLayout.LayoutParams
+            if (params != null) {
+                params.width = dp(if (expanded) 212 else 72)
+                rail.layoutParams = params
+            }
+        }
     }
 
     private fun loadCatalog(endpoint: String, heading: String) {
@@ -450,26 +518,100 @@ class MainActivity : Activity() {
         if (favorites.isEmpty()) Toast.makeText(this, "Sua lista está vazia ou os títulos ainda não foram carregados.", Toast.LENGTH_LONG).show()
     }
 
+    private fun showSettings() {
+        val prefs = getSharedPreferences("streaming_hub", MODE_PRIVATE)
+        val introEnabled = prefs.getBoolean("show_intro", true)
+        val options = arrayOf(
+            "Tela de abertura: ${if (introEnabled) "ativada" else "desativada"}",
+            "Verificar atualizações",
+            "Gerenciar Minha Lista",
+            "Sobre o Streaming Hub"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Configurações")
+            .setItems(options) { dialog, which ->
+                when (which) {
+                    0 -> {
+                        val next = !prefs.getBoolean("show_intro", true)
+                        prefs.edit().putBoolean("show_intro", next).apply()
+                        Toast.makeText(this, "Tela de abertura ${if (next) "ativada" else "desativada"}.", Toast.LENGTH_SHORT).show()
+                    }
+                    1 -> checkForUpdate(true)
+                    2 -> {
+                        AlertDialog.Builder(this)
+                            .setTitle("Minha Lista")
+                            .setMessage("Deseja apagar todos os títulos salvos? Esta ação não pode ser desfeita.")
+                            .setPositiveButton("Apagar") { _, _ ->
+                                favoriteItems.clear()
+                                favoriteKeys.clear()
+                                prefs.edit().remove("favorites").apply()
+                                if (showingFavorites) showFavorites()
+                                Toast.makeText(this, "Minha Lista foi limpa.", Toast.LENGTH_SHORT).show()
+                            }
+                            .setNegativeButton("Cancelar", null)
+                            .show()
+                    }
+                    3 -> AlertDialog.Builder(this)
+                        .setTitle("Streaming Hub TV")
+                        .setMessage("Versão 1.4\nCentral de entretenimento para Android TV. Catálogo TMDB, aplicativos instalados e navegação otimizada para controle remoto.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
     private fun showIntro(root: FrameLayout) {
-        val overlay = FrameLayout(this).apply { setBackgroundColor(bg) }
+        if (!getSharedPreferences("streaming_hub", MODE_PRIVATE).getBoolean("show_intro", true)) return
+
+        val overlay = FrameLayout(this).apply {
+            setBackground(
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(5, 4, 10), Color.rgb(27, 13, 42), Color.rgb(8, 6, 15))
+                )
+            )
+            isFocusableInTouchMode = true
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(36), dp(24), dp(36), dp(24))
+        }
         val mark = TextView(this).apply {
-            text = "STREAMING HUB"
-            textSize = 30f
-            setTextColor(white)
+            text = "N"
+            textSize = 48f
+            setTextColor(purple)
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
-            letterSpacing = 0.12f
-            alpha = 0f
-            scaleX = 0.88f
-            scaleY = 0.88f
+            background = rounded(Color.rgb(38, 19, 54), 30)
+            letterSpacing = 0.04f
         }
-        overlay.addView(mark, FrameLayout.LayoutParams(-1, -1))
-        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-        mark.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(420).withEndAction {
-            mark.animate().alpha(0f).setStartDelay(420).setDuration(260).withEndAction {
-                overlay.animate().alpha(0f).setDuration(220).withEndAction { root.removeView(overlay) }.start()
+        content.addView(mark, LinearLayout.LayoutParams(dp(104), dp(104)).apply { gravity = Gravity.CENTER })
+        content.addView(label("STREAMING HUB", 30, white, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.14f
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(22) })
+        content.addView(label("Seu entretenimento em um só lugar", 16, Color.LTGRAY, false).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
+        content.addView(actionButton("ENTRAR", true) {
+            overlay.animate().alpha(0f).setDuration(260).withEndAction {
+                root.removeView(overlay)
+                navigationLabels.firstOrNull()?.first?.requestFocus()
             }.start()
-        }.start()
+        }, LinearLayout.LayoutParams(dp(190), dp(54)).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(34)
+        })
+        overlay.addView(content, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        overlay.requestFocus()
+        content.getChildAt(3).requestFocus()
+        content.alpha = 0f
+        content.translationY = dp(14).toFloat()
+        content.animate().alpha(1f).translationY(0f).setDuration(520).start()
     }
 
     private fun showSearch() {
