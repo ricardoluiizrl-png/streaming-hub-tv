@@ -7,7 +7,10 @@ Central de entretenimento para Android TV, com catálogo TMDB, atalhos para serv
 - Busca de títulos.
 - Minha Lista com persistência local entre sessões.
 - Cards de conteúdo e serviços em proporção widescreen 16:9.
-- Abertura animada da identidade Streaming Hub.
+- Tela de boas-vindas cinematográfica com entrada manual e preferência persistente.
+- Barra lateral expansível com rótulos e acesso às configurações.
+- Configurações acessíveis pela navegação lateral e pela barra superior.
+- Navegação otimizada para controle remoto, com atalhos para filmes, séries, aplicativos, favoritos e busca.
 - Atalhos para abrir os aplicativos de streaming instalados.
 
 ## Compilação
